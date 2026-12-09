@@ -16,6 +16,7 @@ import {
     SESSION_STEERING_METHOD,
 } from "./AcpExtensions";
 import {ASYNC_TASK_STOP_METHOD} from "./async-tasks/AsyncTaskExtension";
+import {VIBE_TERMINAL_TERMINATE_METHOD} from "./vibe/backgroundTerminals";
 import {SESSION_REWIND_METHOD} from "./SessionRewind";
 import {SESSION_READ_METHOD, sessionReadParamsParser} from "./SessionRead";
 import {CODEX_HOOKS_LIST_METHOD, CODEX_HOOKS_TRUST_METHOD} from "./CodexHookTrust";
@@ -227,6 +228,7 @@ function createRouter(
         .onRequest(acp.methods.agent.session.setTitle, (ctx) => getAgent(ctx.params).sessionIndex.setTitle(ctx.params))
         .onRequest(acp.methods.agent.authenticate, (ctx) => getAgent().authenticate(ctx.params, ctx.requestId, ctx.signal))
         .onRequest(acp.methods.agent.logout, (ctx) => getAgent().logout(ctx.params))
+        .onRequest(VIBE_TERMINAL_TERMINATE_METHOD, emptyExtensionParamsParser, (ctx) => getAgent(ctx.params).vibeTerminateBackgroundTerminal(ctx.params))
         .onRequest(acp.methods.agent.auth.status, () => getAgent().authStatus())
         .onRequest(acp.methods.agent.providers.list, (ctx) => getAgent().listProviders(ctx.params))
         .onRequest(acp.methods.agent.providers.set, (ctx) => getAgent().setProvider(ctx.params))

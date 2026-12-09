@@ -26,6 +26,18 @@ export class CodexSessionToolCalls {
         this.open.delete(itemId);
     }
 
+    /**
+     * Item ids started on this turn and still open. An interrupt clears this map when the turn
+     * ends, so the caller captures the set before requesting the interrupt.
+     */
+    itemIdsForTurn(turnId: string): Set<string> {
+        const ids = new Set<string>();
+        for (const [itemId, entry] of this.open) {
+            if (entry.turnId === turnId) ids.add(itemId);
+        }
+        return ids;
+    }
+
     restore(item: ThreadItem, completed: boolean, turnId?: string): void {
         if (!PLAIN_TOOL_CALL_ITEM_TYPES.has(item.type)) return;
         if (completed) this.complete(item.id);

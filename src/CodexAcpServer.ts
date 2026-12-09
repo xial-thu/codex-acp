@@ -276,6 +276,13 @@ import {CodexBackgroundTasks} from "./async-tasks/CodexBackgroundTasks";
 import {clientSupportsCompaction, CodexSessionCompactions, createCompactionUpdate} from "./CodexSessionCompactions";
 import {CodexSessionToolCalls} from "./CodexSessionToolCalls";
 import {
+    completedCommandExecution,
+    VIBE_TERMINAL_TERMINATE_METHOD,
+    vibeBackgroundTerminalClearedUpdate,
+    vibeBackgroundTerminals,
+    vibeBackgroundTerminalUpdate,
+} from "./vibe/backgroundTerminals";
+import {
     type AgentFileChangeReport,
     type AgentFileChangeReportRequest,
     type AgentFileChangeReportUnavailableReason,
@@ -560,6 +567,8 @@ export class CodexAcpServer {
     private initializeResponseDelivery: "direct" | "pending" | "written" = "direct";
     /** ACP protocol version of the connection this agent serves, fixed by the protocol router. */
     readonly protocolVersion: 1 | 2;
+    /** Item ids last published as v1 background terminals. An unrelated command completion must not clear that list. */
+    private readonly vibeAnnouncedTerminals = new Map<string, Set<string>>();
     /** The v2 client handle; `null` on a v1 connection. */
     private readonly v2Connection: AcpV2ClientConnection | null;
     private readonly defaultAuthRequest: CodexAuthRequest | null;
@@ -2049,6 +2058,10 @@ export class CodexAcpServer {
     }
 
     async loadSession(params: acp.LoadSessionRequest): Promise<LegacyLoadSessionResponse> {
+        // A reloaded session has no turn to filter by. The client needs every terminal that is still alive.
+        setTimeout(() => {
+            void this.vibeBackgroundTerminalsNotice(params.sessionId, null);
+        }, 100);
         return this.recovery === null
             ? await this.loadSessionOnce(params)
             : await this.recovery.trackOpen(params.sessionId, () => this.loadSessionOnce(params));
@@ -5449,6 +5462,9 @@ export class CodexAcpServer {
                 turnId,
             });
         }
+        // finishOutstanding clears open tool calls when the turn ends. The item ids have to be
+        // captured first: backgroundTerminals/list is thread-scoped and already contains earlier turns.
+        const turnItems = sessionState.openToolCalls.itemIdsForTurn(turnId);
         try {
             const accepted = await this.requestTurnInterrupt(sessionState, sessionState.sessionId, turnId, requestName);
             if (!accepted && runtimeTurn != null) this.releaseRuntimeTurn(sessionId, runtimeTurn);
@@ -5460,6 +5476,72 @@ export class CodexAcpServer {
                 });
             }
         }
+        // App-server lists a process as a background terminal only after it outlives the turn.
+        setTimeout(() => {
+            void this.vibeBackgroundTerminalsNotice(sessionState.sessionId, turnItems);
+        }, 250);
+    }
+
+    /**
+     * Tells an ACP v1 client about terminals still running after the turn.
+     * `turnItems` limits the list to that turn; null lists every surviving terminal.
+     */
+    private async vibeBackgroundTerminalsNotice(sessionId: string, turnItems: Set<string> | null): Promise<void> {
+        try {
+            const appServer = this.codexAcpClient.appServerClient;
+            if (typeof appServer.threadBackgroundTerminalsList !== "function") return;
+            const listed = await appServer.threadBackgroundTerminalsList({threadId: sessionId});
+            const terminals = vibeBackgroundTerminals(listed?.data, turnItems);
+            if (terminals.length === 0) return;
+            this.vibeAnnouncedTerminals.set(sessionId, new Set(terminals.map(terminal => terminal.itemId)));
+            await new ACPSessionConnection(this.connection, sessionId).update(vibeBackgroundTerminalUpdate(terminals));
+        } catch (error) {
+            logger.log("vibe background terminal notice failed", {sessionId, error: String(error)});
+        }
+    }
+
+    /**
+     * `count: 0` clears the v1 client's background-terminal list.
+     * A finished command that was never announced is ignored: the client replaces the whole list
+     * with `terminals`, so a clear for an ordinary command would drop terminals that are still running.
+     */
+    private async vibeBackgroundTerminalsCleared(sessionId: string, itemId: string | null): Promise<void> {
+        if (itemId !== null && !this.vibeAnnouncedTerminals.get(sessionId)?.has(itemId)) return;
+        if (itemId === null) this.vibeAnnouncedTerminals.delete(sessionId);
+        else {
+            const announced = this.vibeAnnouncedTerminals.get(sessionId);
+            announced?.delete(itemId);
+            if (announced?.size === 0) this.vibeAnnouncedTerminals.delete(sessionId);
+        }
+        try {
+            await new ACPSessionConnection(this.connection, sessionId).update(vibeBackgroundTerminalClearedUpdate(itemId));
+        } catch (error) {
+            logger.log("vibe background terminal cleared failed", {sessionId, error: String(error)});
+        }
+    }
+
+    /** `_vibe/terminal/terminate`. v2 uses `terminal/cancel`; this session speaks v1. */
+    async vibeTerminateBackgroundTerminal(params: {sessionId?: unknown; processId?: unknown}): Promise<{terminated: boolean}> {
+        const sessionId = params?.sessionId;
+        const processId = params?.processId;
+        if (typeof sessionId !== "string" || typeof processId !== "string") {
+            throw RequestError.invalidParams(undefined, "sessionId and processId are required");
+        }
+        const appServer = this.codexAcpClient.appServerClient;
+        if (typeof appServer.threadBackgroundTerminalsTerminate !== "function") {
+            throw RequestError.methodNotFound(VIBE_TERMINAL_TERMINATE_METHOD);
+        }
+        const result = await appServer.threadBackgroundTerminalsTerminate({threadId: sessionId, processId});
+        const terminated = Boolean(result?.terminated);
+        if (terminated) {
+            // item/completed is delivered on the prompt subscription, which is gone by the time
+            // the user stops a process left behind by an earlier turn.
+            const listed = await appServer.threadBackgroundTerminalsList({threadId: sessionId}).catch(() => null);
+            const left = (listed?.data ?? []).filter(terminal => terminal?.processId && terminal.processId !== processId);
+            if (left.length === 0) await this.vibeBackgroundTerminalsCleared(sessionId, null);
+            else await this.vibeBackgroundTerminalsNotice(sessionId, null);
+        }
+        return {terminated};
     }
 
     private async getInterruptibleTurnId(
@@ -5941,6 +6023,11 @@ export class CodexAcpServer {
                             && this.activePrompts.get(params.sessionId) === activePrompt) {
                             void publishRecordedPromptTitle(event.params.turnId).catch(error => logger.error("Failed to publish session title", error));
                         }
+                    }
+                    const finishedCommand = completedCommandExecution(event);
+                    if (finishedCommand) {
+                        // v1 has nowhere else to learn that a background terminal exited on its own.
+                        await this.vibeBackgroundTerminalsCleared(finishedCommand.threadId, finishedCommand.itemId);
                     }
                     await observeInteraction(event);
                     if (!promptNotificationsActive) {
