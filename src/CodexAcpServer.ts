@@ -3494,6 +3494,19 @@ export class CodexAcpServer {
             return this.applyCollaborationModeChange(sessionState, this.stringConfigValue(params));
         }
         this.changeLocalConfigOption(sessionState, params);
+        // The in-memory model id is what the client shows. Codex reads the effort from thread
+        // settings, which a collaboration-mode change already writes and an effort-only change did not.
+        if (params.configId === REASONING_EFFORT_CONFIG_ID) return this.pushReasoningEffort(sessionState);
+    }
+
+    /** Writes the session's current model id into thread settings. A session that is not live keeps the value for resume. */
+    private pushReasoningEffort(sessionState: SessionState): Promise<void> | void {
+        if (this.recovery !== null && !this.recovery.sessionIsLive(sessionState)) return;
+        return this.runWithProcessCheck(() => this.codexAcpClient.setCollaborationMode(
+            sessionState.sessionId,
+            sessionState.collaborationMode,
+            sessionState.currentModelId,
+        ));
     }
 
     private changeLocalConfigOption(state: SessionOptionState, params: acp.InitialSessionConfigOption, preferredEffort?: string): void {
