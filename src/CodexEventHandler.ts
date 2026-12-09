@@ -792,6 +792,8 @@ export class CodexEventHandler {
                     .hasBackgroundItem({type: "terminal", terminalId: notification.params.itemId})) {
                     commands.observeTerminal(notification.params.itemId);
                 }
+                // An empty stdin is a poll past the yield timeout, not input. Echoing it inserts a blank line.
+                if (notification.params.stdin === "") return null;
                 return this.renderer.render(commands.terminalInput(notification.params.itemId, notification.params.stdin));
             }
             case "thread/section/changed":

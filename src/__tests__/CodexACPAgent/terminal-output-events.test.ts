@@ -52,6 +52,51 @@ describe('CodexEventHandler - terminal output events', () => {
         );
     });
 
+    it('does not echo a terminal interaction whose stdin is empty', async () => {
+        const commandStartNotification: ServerNotification = {
+            method: 'item/started',
+            params: {
+                threadId: sessionId,
+                turnId: 'turn-1',
+                startedAtMs: 0,
+                item: {
+                    type: 'commandExecution',
+                    id: 'command-123',
+                    pluginId: null,
+                    scriptPath: null,
+                    command: 'ls -la',
+                    cwd: '/test/project',
+                    processId: null,
+                    source: 'agent',
+                    status: 'inProgress',
+                    commandActions: [],
+                    aggregatedOutput: null,
+                    exitCode: null,
+                    durationMs: null,
+                },
+            },
+        };
+        const terminalInteractionNotification: ServerNotification = {
+            method: 'item/commandExecution/terminalInteraction',
+            params: {
+                threadId: sessionId,
+                turnId: 'turn-1',
+                itemId: 'command-123',
+                processId: 'pid-1',
+                stdin: '',
+            },
+        };
+
+        await setupPromptAndSendNotifications(mockFixture, sessionId, sessionState, [
+            commandStartNotification,
+            terminalInteractionNotification,
+        ]);
+
+        await expect(mockFixture.getAcpConnectionDump([])).toMatchFileSnapshot(
+            'data/terminal-command-started.json'
+        );
+    });
+
     it.each([
         { command: '/bin/zsh -c npm install', expected: 'npm install' },
         { command: '/bin/bash -lc npm install', expected: 'npm install' },
