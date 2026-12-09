@@ -35,6 +35,11 @@ export class CommandReporter {
     private readonly streamedCommands = new Set<string>();
     /** Commands that already sent output or stdin chunks to a client that is not AIR. */
     private readonly standardStreamedCommands = new Set<string>();
+    /**
+     * Output bytes actually given to the client. `item/commandExecution/outputDelta` can omit the
+     * first chunk of a line-streamed command while `aggregatedOutput` is complete.
+     */
+    private readonly streamedBytes = new Map<string, string>();
 
     /** Resume may reannounce a live terminal without replaying its original command start. */
     observeTerminal(itemId: string): void {
@@ -52,6 +57,7 @@ export class CommandReporter {
         }
         this.streamedCommands.delete(item.id);
         this.standardStreamedCommands.delete(item.id);
+        this.streamedBytes.delete(item.id);
         return startFacts(item);
     }
 
@@ -64,12 +70,16 @@ export class CommandReporter {
             this.terminalCommands.delete(item.id);
             this.streamedCommands.delete(item.id);
             this.standardStreamedCommands.delete(item.id);
+            this.streamedBytes.delete(item.id);
         }
     }
 
     /** A chunk of command output. AIR gets the output of a read, search or list command at the end. */
     outputDelta(itemId: string, delta: string): ToolFacts {
-        if (delta.length > 0) this.standardStreamedCommands.add(itemId);
+        if (delta.length > 0) {
+            this.standardStreamedCommands.add(itemId);
+            this.streamedBytes.set(itemId, (this.streamedBytes.get(itemId) ?? "") + delta);
+        }
         const standard = {commandOutput: {data: delta, terminal: this.terminalCommands.has(itemId)}};
         if (this.nonTerminalCommands.has(itemId)) return {toolCallId: itemId, report: "update", standard};
         if (delta.length > 0) this.streamedCommands.add(itemId);
@@ -91,16 +101,21 @@ export class CommandReporter {
     completed(item: CommandItem, withName = false): ToolFacts {
         this.nonTerminalCommands.delete(item.id);
         const streamed = this.streamedCommands.delete(item.id);
+        const streamedBytes = this.streamedBytes.get(item.id) ?? "";
+        this.streamedBytes.delete(item.id);
         const facts = completionFacts(item, streamed, withName);
+        const output = item.aggregatedOutput ?? "";
+        const terminal = this.terminalCommands.delete(item.id);
         return {
             ...facts,
             standard: {
                 content: null,
                 commandEnd: {
-                    output: item.aggregatedOutput ?? "",
+                    output,
                     exitCode: item.exitCode,
-                    terminal: this.terminalCommands.delete(item.id),
+                    terminal,
                     streamed: this.standardStreamedCommands.delete(item.id),
+                    replaceStreamedOutput: terminal && streamedBytes.length > 0 && output !== streamedBytes,
                 },
             },
         };

@@ -82,6 +82,12 @@ export type CommandEnd = {
     terminal: boolean;
     /** Output or stdin chunks of the command came before the end. */
     streamed: boolean;
+    /**
+     * The bytes already streamed differ from `output`. A non-AIR client that replaces the tool
+     * call body with `content` then receives `output` once. A stream that already matches, and a
+     * command that never streamed, stay on the existing end path so the same text is not sent twice.
+     */
+    replaceStreamedOutput?: boolean;
 };
 
 /**

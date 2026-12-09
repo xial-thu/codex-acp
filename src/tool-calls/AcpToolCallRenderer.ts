@@ -38,6 +38,7 @@ export class AcpToolCallRenderer {
                 else delete rendered["rawOutput"];
                 const content = this.commandEndContent(end);
                 if (content !== undefined) rendered["content"] = content;
+                else if (end.replaceStreamedOutput) rendered["content"] = [textContent(end.output)];
             }
         }
         // A `tool_call` requires a title.

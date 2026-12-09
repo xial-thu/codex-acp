@@ -74,6 +74,15 @@
         "sessionUpdate": "tool_call_update",
         "toolCallId": "command-terminal-output",
         "status": "completed",
+        "content": [
+          {
+            "type": "content",
+            "content": {
+              "type": "text",
+              "text": "Applying migrations\n\nyes\nDone\n"
+            }
+          }
+        ],
         "_meta": {
           "terminal_exit": {
             "exit_code": 0,
