@@ -13,6 +13,7 @@ import {AcpV2ForegroundState} from "./AcpV2ForegroundState";
 import {AcpV2SessionInfo, type SessionInfoFields, type SessionMetadataPatch} from "./AcpV2SessionInfo";
 import {type AcpClientDelivery, clientNotificationSessionId, clientRequestSessionId} from "./AcpClientDelivery";
 import type {SessionReadCapture} from "./SessionReadSnapshot";
+import {vibeReplayConn, withReplayRecipient} from "./vibe/replaySlot";
 
 export type AcpClientConnection = Pick<acp.AgentContext, "notify" | "request">;
 
@@ -495,9 +496,13 @@ export class ACPSessionConnection {
 
     /** On v2, the view renders the update in the v2 shape (`extensionOnlyV1View`). */
     async update(update: UpdateSessionEvent, sessionId: string = this.sessionId) {
+        // Only updates inside a session/load carry the requesting connection. A live prompt uses
+        // this same method and is not in that async context.
+        const conn = vibeReplayConn();
+        const stamped = conn ? withReplayRecipient(update, conn) : update;
         await this.connection.notify(acp.methods.client.session.update, asSdkSessionNotification({
             sessionId,
-            update: update
+            update: stamped,
         }));
     }
 }

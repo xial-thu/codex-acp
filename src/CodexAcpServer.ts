@@ -282,6 +282,7 @@ import {
     vibeBackgroundTerminals,
     vibeBackgroundTerminalUpdate,
 } from "./vibe/backgroundTerminals";
+import {vibeLoadConnId, vibeReplayRun} from "./vibe/replaySlot";
 import {
     type AgentFileChangeReport,
     type AgentFileChangeReportRequest,
@@ -2059,12 +2060,18 @@ export class CodexAcpServer {
 
     async loadSession(params: acp.LoadSessionRequest): Promise<LegacyLoadSessionResponse> {
         // A reloaded session has no turn to filter by. The client needs every terminal that is still alive.
+        // The timer stays outside the load's async context, so this notice is not stamped as replay.
         setTimeout(() => {
             void this.vibeBackgroundTerminalsNotice(params.sessionId, null);
         }, 100);
-        return this.recovery === null
-            ? await this.loadSessionOnce(params)
-            : await this.recovery.trackOpen(params.sessionId, () => this.loadSessionOnce(params));
+        const open = () => this.recovery === null
+            ? this.loadSessionOnce(params)
+            : this.recovery.trackOpen(params.sessionId, () => this.loadSessionOnce(params));
+        const conn = vibeLoadConnId(params._meta);
+        if (!conn) return await open();
+        // The title settles after history replay, still inside this call. A live prompt on the same
+        // session is not in this async context, so its updates keep going to the tab that started it.
+        return vibeReplayRun(params.sessionId, conn, open);
     }
 
     private async loadSessionOnce(params: acp.LoadSessionRequest): Promise<LegacyLoadSessionResponse> {
