@@ -41,6 +41,12 @@ import type {
     ModelListResponse,
     PermissionProfileListParams,
     PermissionProfileListResponse,
+    PluginInstallParams,
+    PluginInstallResponse,
+    PluginListParams,
+    PluginListResponse,
+    PluginUninstallParams,
+    PluginUninstallResponse,
     ReviewStartParams,
     ReviewStartResponse,
     SkillsExtraRootsSetParams,
@@ -328,6 +334,18 @@ export class CodexAppServerClient {
         const response: InitializeResponse = await this.sendRequest({ method: "initialize", params: params });
         this.codexHome = response?.codexHome ?? null;
         return response;
+    }
+
+    async pluginList(params: PluginListParams): Promise<PluginListResponse> {
+        return await this.sendRequest({method: "plugin/list", params});
+    }
+
+    async pluginInstall(params: PluginInstallParams): Promise<PluginInstallResponse> {
+        return await this.sendRequest({method: "plugin/install", params});
+    }
+
+    async pluginUninstall(params: PluginUninstallParams): Promise<PluginUninstallResponse> {
+        return await this.sendRequest({method: "plugin/uninstall", params});
     }
 
     async turnStart(params: ExperimentalTurnStartParams): Promise<TurnStartResponse> {

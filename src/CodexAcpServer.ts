@@ -282,6 +282,14 @@ import {
     vibeBackgroundTerminals,
     vibeBackgroundTerminalUpdate,
 } from "./vibe/backgroundTerminals";
+import {
+    VIBE_PLUGIN_ADD_METHOD,
+    VIBE_PLUGIN_LIST_METHOD,
+    VIBE_PLUGIN_REMOVE_METHOD,
+    vibePluginId,
+    vibePluginInstallTarget,
+    vibePlugins,
+} from "./vibe/plugins";
 import {vibeLoadConnId, vibeReplayRun} from "./vibe/replaySlot";
 import {
     type AgentFileChangeReport,
@@ -5549,6 +5557,60 @@ export class CodexAcpServer {
             else await this.vibeBackgroundTerminalsNotice(sessionId, null);
         }
         return {terminated};
+    }
+
+    /** `_vibe/plugin/list`. The catalog lives in this app-server's CODEX_HOME. */
+    async vibePluginList(params: {sessionId?: unknown}): Promise<{plugins: ReturnType<typeof vibePlugins>}> {
+        this.requirePluginSession(params?.sessionId);
+        const listed = await this.pluginAppServer(VIBE_PLUGIN_LIST_METHOD).pluginList({marketplaceKinds: ["local"]});
+        return {plugins: vibePlugins(listed)};
+    }
+
+    /** `_vibe/plugin/add`. `name` is the catalog name; the marketplace path stays here. */
+    async vibePluginAdd(params: {sessionId?: unknown; name?: unknown}): Promise<{name: string; installed: boolean}> {
+        this.requirePluginSession(params?.sessionId);
+        const name = this.requirePluginName(params?.name);
+        const appServer = this.pluginAppServer(VIBE_PLUGIN_ADD_METHOD);
+        const listed = await appServer.pluginList({marketplaceKinds: ["local"]});
+        const target = vibePluginInstallTarget(listed, name);
+        if (!target) throw RequestError.invalidParams({name}, "unknown plugin");
+        await appServer.pluginInstall(target);
+        return {name, installed: true};
+    }
+
+    /** `_vibe/plugin/remove`. A name that is not installed reports removed: false. */
+    async vibePluginRemove(params: {sessionId?: unknown; name?: unknown}): Promise<{name: string; removed: boolean}> {
+        this.requirePluginSession(params?.sessionId);
+        const name = this.requirePluginName(params?.name);
+        const appServer = this.pluginAppServer(VIBE_PLUGIN_REMOVE_METHOD);
+        const listed = await appServer.pluginList({marketplaceKinds: ["local"]});
+        const pluginId = vibePluginId(listed, name);
+        if (!pluginId) throw RequestError.invalidParams({name}, "unknown plugin");
+        const installed = vibePlugins(listed).some(plugin => plugin.name === name && plugin.installed);
+        if (!installed) return {name, removed: false};
+        await appServer.pluginUninstall({pluginId});
+        return {name, removed: true};
+    }
+
+    private pluginAppServer(method: string) {
+        const appServer = this.codexAcpClient.appServerClient;
+        if (typeof appServer.pluginList !== "function") {
+            throw RequestError.methodNotFound(method);
+        }
+        return appServer;
+    }
+
+    private requirePluginSession(sessionId: unknown): void {
+        if (typeof sessionId !== "string" || sessionId.length === 0) {
+            throw RequestError.invalidParams(undefined, "sessionId is required");
+        }
+    }
+
+    private requirePluginName(name: unknown): string {
+        if (typeof name !== "string" || name.trim().length === 0) {
+            throw RequestError.invalidParams(undefined, "name is required");
+        }
+        return name.trim();
     }
 
     private async getInterruptibleTurnId(

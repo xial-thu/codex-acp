@@ -17,6 +17,7 @@ import {
 } from "./AcpExtensions";
 import {ASYNC_TASK_STOP_METHOD} from "./async-tasks/AsyncTaskExtension";
 import {VIBE_TERMINAL_TERMINATE_METHOD} from "./vibe/backgroundTerminals";
+import {VIBE_PLUGIN_ADD_METHOD, VIBE_PLUGIN_LIST_METHOD, VIBE_PLUGIN_REMOVE_METHOD} from "./vibe/plugins";
 import {SESSION_REWIND_METHOD} from "./SessionRewind";
 import {SESSION_READ_METHOD, sessionReadParamsParser} from "./SessionRead";
 import {CODEX_HOOKS_LIST_METHOD, CODEX_HOOKS_TRUST_METHOD} from "./CodexHookTrust";
@@ -229,6 +230,9 @@ function createRouter(
         .onRequest(acp.methods.agent.authenticate, (ctx) => getAgent().authenticate(ctx.params, ctx.requestId, ctx.signal))
         .onRequest(acp.methods.agent.logout, (ctx) => getAgent().logout(ctx.params))
         .onRequest(VIBE_TERMINAL_TERMINATE_METHOD, emptyExtensionParamsParser, (ctx) => getAgent(ctx.params).vibeTerminateBackgroundTerminal(ctx.params))
+        .onRequest(VIBE_PLUGIN_LIST_METHOD, emptyExtensionParamsParser, (ctx) => getAgent(ctx.params).vibePluginList(ctx.params))
+        .onRequest(VIBE_PLUGIN_ADD_METHOD, emptyExtensionParamsParser, (ctx) => getAgent(ctx.params).vibePluginAdd(ctx.params))
+        .onRequest(VIBE_PLUGIN_REMOVE_METHOD, emptyExtensionParamsParser, (ctx) => getAgent(ctx.params).vibePluginRemove(ctx.params))
         .onRequest(acp.methods.agent.auth.status, () => getAgent().authStatus())
         .onRequest(acp.methods.agent.providers.list, (ctx) => getAgent().listProviders(ctx.params))
         .onRequest(acp.methods.agent.providers.set, (ctx) => getAgent().setProvider(ctx.params))
