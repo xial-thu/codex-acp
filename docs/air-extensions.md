@@ -1057,8 +1057,9 @@ ACP v2 always uses the standard subagent contract, including for Air clients.
 This section covers the private Air bridge on ACP v1.
 It sends `subagent_spawned` and `subagent_state_update`.
 
-- Air v1 declares `nativeSubagentSessions` in `_meta.jetbrains.air.capabilities`, or `clientCapabilities.subagents: {}`.
-- Either signal enables the legacy bridge for Air v1.
+- Air v1 opts in with `nativeSubagentSessions` in `_meta.jetbrains.air.capabilities`.
+- An Air v1 client that declares only `clientCapabilities.subagents: {}` gets the standard
+  contract instead; the bridge is not selected implicitly.
 - Only that bridge advertises `agentCapabilities.sessionCapabilities.subagents` and `nativeSubagentSessions`.
 - Without either signal, a Codex subagent stays an ordinary tool call.
   Air v1 gets `_meta.jetbrains.air.subagent: true` on a spawn. Another client gets the tool call without `_meta`.

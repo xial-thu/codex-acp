@@ -52,8 +52,13 @@ function history(h: PromptSession, items: ThreadItem[] = [], parent: string | nu
 
 it("selects standard and AIR contracts independently", () => {
     const air = {_meta: withAirMeta(undefined, "capabilities", [AIR_NATIVE_SUBAGENT_SESSIONS_KEY])};
+    const airStandard = {subagents: {}, _meta: withAirMeta(undefined, "capabilities", [])};
+    const airStandardLegacy = {subagents: {}, _meta: withAirMeta(undefined, "capabilities", [AIR_NATIVE_SUBAGENT_SESSIONS_KEY])};
     expect([subagentProtocol(null, 1), subagentProtocol({subagents: {}}, 1), subagentProtocol(null, 2),
         subagentProtocol(air, 1), subagentProtocol(air, 2)]).toEqual(["hidden", "standard", "standard", "air", "standard"]);
+    // AIR v1 that asks for subagents without the private bridge gets the standard contract.
+    expect([subagentProtocol(airStandard, 1), subagentProtocol(airStandardLegacy, 1)])
+        .toEqual(["standard", "air"]);
 });
 
 describe.each([1, 2] as const)("ACP v%s live standard subagents", version => {

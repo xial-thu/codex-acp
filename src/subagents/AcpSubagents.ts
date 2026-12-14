@@ -53,8 +53,10 @@ export function subagentProtocol(
     const subagents = capabilities?.subagents;
     const standard = typeof subagents === "object" && subagents !== null && !Array.isArray(subagents);
     const air = isAirClient(capabilities);
-    if (clientSupportsAirCapability(capabilities, AIR_NATIVE_SUBAGENT_SESSIONS_KEY)
-        || (version === 1 && air && standard)) return "air";
-    if (air) return "hidden";
+    // The AIR bridge stays available, but only as an explicit opt-in. An AIR client that
+    // asks for subagents without `nativeSubagentSessions` gets the standard contract: the
+    // platform client needs child sessions and not the private AIR updates.
+    if (clientSupportsAirCapability(capabilities, AIR_NATIVE_SUBAGENT_SESSIONS_KEY)) return "air";
+    if (air && !standard) return "hidden";
     return standard ? "standard" : "hidden";
 }

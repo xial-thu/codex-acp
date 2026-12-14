@@ -73,8 +73,10 @@ The adapter verifies the child's ID, parent, and loaded state before accepting r
 
 ## AIR legacy contract
 
-This contract applies only to an ACP v1 client that declares `_meta.jetbrains.air`.
-It does not use `subagent_update`, `session_message`, or `session` tool call content.
+This contract applies only to an ACP v1 client that declares `_meta.jetbrains.air` and opts in
+with `nativeSubagentSessions`. An AIR client that only declares `clientCapabilities.subagents`
+gets the standard contract. It does not use `subagent_update`, `session_message`, or `session`
+tool call content.
 See [AIR extensions](air-extensions.md#native-subagent-sessions).
 
 ### Capability negotiation
